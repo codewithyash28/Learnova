@@ -1,8 +1,10 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-tEvWuZdTvqoHRDJOBfktmUZTIznoVe64ardLTI4Sqqk='; style-src 'unsafe-inline'; connect-src https://dinzsdjhesyzauuwissb.supabase.co; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="description" content="Learnova's hands-on science and maths lessons in English, Hindi and Hinglish. Explore a model, try a question and remember it tomorrow.">
-<title>Learnova — A little clearer, every day</title>
+<title>Learnova · Interactive study room</title>
 <style>
 :root{--ink:#142c40;--gold:#ffce50;--paper:#fffcf4;--line:#dfdfd4;--teal:#126c68;--pen:"Segoe Print","Bradley Hand",cursive}
 *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 "Segoe UI",system-ui,sans-serif}
@@ -20,7 +22,8 @@ section+section{border-top:1px solid var(--line);padding:62px 0}.tiles{display:g
 @media(max-width:980px){nav{display:none}.hero{grid-template-columns:1fr;gap:54px;padding:52px 0}.hero>*{max-width:660px;width:100%;margin:auto}.tiles,.subjects{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr;gap:24px}}
 @media(max-width:600px){header{padding:14px 0;gap:4px}.brand{font-size:21px;gap:4px}.brand svg{width:31px}header .row{gap:4px}header select,header button{font-size:13px;padding:8px}h1{font-size:clamp(43px,12.5vw,65px)}.hero p{font-size:17px}.hero .big,.hero .pill{padding:12px 15px;font-size:14px}.board,dialog,.panel{padding:17px}.board h3{font-family:Georgia,serif}.tiles,.subjects{grid-template-columns:1fr}.tile{display:grid;grid-template-columns:1fr 100px}.tile svg{grid-column:2;grid-row:1/3;height:auto}.hero{padding:38px 0}.board .row{font-size:14px}.board button{font-size:13px}section+section{padding:40px 0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-@media print{.wrap,dialog button{display:none}dialog[open]{position:static;max-height:none;width:100%;overflow:visible}dialog p{margin-bottom:50px}}</style></head><body>
+@media print{.wrap,dialog button{display:none}dialog[open]{position:static;max-height:none;width:100%;overflow:visible}dialog p{margin-bottom:50px}}.experiments,.plan{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.task{justify-content:flex-start;background:#fff;border:1px solid var(--line);text-align:left;border-radius:18px;gap:16px;padding:18px;font-size:18px}.number{font:italic 30px Georgia;color:var(--teal)}.task span:last-child{margin-left:auto}.task:hover{border-color:var(--teal)}.experiments{grid-template-columns:1fr auto;align-items:center}.model{background:#e1f1eb;border-radius:16px;margin:12px 0}#body output{color:var(--teal);font-weight:700}#body input[type=range]{accent-color:var(--teal);height:26px;cursor:pointer}#today{padding:32px 0 54px}#today h2{font-size:40px}.hero{padding:52px 0}.hero h1{font-size:clamp(48px,6.1vw,90px)}@media(max-width:820px){.experiments,.plan{grid-template-columns:1fr}.hero h1{font-size:clamp(38px,11vw,64px)}.task{padding:11px 16px}.hero{padding:30px 0;gap:38px}#today h2{font-size:32px}#today .spread{margin-bottom:12px}.board button{min-height:44px}}@media(max-width:420px){header .brand{font-size:18px}header select{max-width:86px}header .dark{padding:8px 10px}dialog h2{font-size:29px}.hero .row{gap:5px}.board .row{flex-wrap:wrap}} 
+</style></head><body>
 <a class="skip" href="#main">Skip to lesson</a><div class="wrap"><header id="top"></header><main id="main"></main><footer></footer></div>
 <dialog id="modal"><div class="row spread"><small>Learnova</small><button id="close" aria-label="Close">×</button></div><div id="body"></div><p class="feedback" role="status" id="status"></p></dialog>
 <script>
@@ -102,6 +105,79 @@ const lessons=[
 ]
 const modes=[['learn','Visual lessons|चित्रों से सीखें|Visual lessons','Move a model and test a prediction.|मॉडल बदलकर अनुमान जाँचो।|Model badlo aur guess check karo.'],['notes','Study guides|नोट्स|Study guides','Find an exact line in your notes.|अपने नोट्स में सही पंक्ति खोजो।|Notes mein line dhoondo.'],['cards','Flashcards|अभ्यास कार्ड|Flashcards','Recall it before you flip it.|पलटने से पहले याद करो।|Flip karne se pehle yaad karo.'],['test','Practice test|अभ्यास परीक्षा|Practice test','Try six questions on your own.|छह सवाल खुद हल करो।|6 sawaal khud solve karo.']]
 
+function studyPlan(now=Date.now()){
+ const priority={due:0,revisit:1,new:2}
+ return lessons.map((_,i)=>{
+   const state=reviewState(i,now)
+   const last=historyLog.filter(r=>r.i===i).at(-1)
+   if(state==='due')return {i,rank:0,action:'review'+i}
+   if(last&&!last.ok&&last.mode==='test')return {i,rank:1,action:'lesson'+i}
+   return {i,rank:priority[state]??3,action:'lesson'+i}
+ }).filter(r=>r.rank<3).sort((a,b)=>a.rank-b.rank).slice(0,3)
+}
+function today(){
+ const queue=studyPlan()
+ const names=[t('Due now','अभी दोहराओ','Review karo'),t('Try again','दोबारा पढ़ो','Phir padho'),t('New lesson','नया पाठ','Naya lesson')]
+ $('today').innerHTML='<div class="row spread"><div><small>'+t('Your next steps','तुम्हारा अगला कदम','Agla step')+'</small><h2>'+t('Today’s study plan','आज की पढ़ाई','Aaj ki padhai')+'</h2></div>'+btn('progress',t('My progress','मेरी प्रगति','Meri progress')+' ↗','line')+'</div><div class="plan">'+queue.map(({i,rank,action},n)=>btn(action,'<span class="number">0'+(n+1)+'</span><span><small>'+names[rank]+'</small><br>'+txt(lessons[i][0])+'</span><span>→</span>','task')).join('')+'</div>'+(!queue.length?'<p>'+t('All caught up. See your next review times in My progress.','आज के पाठ पूरे हैं। अगला समय मेरी प्रगति में देखो।','Aaj ke lessons complete. Agla review Meri progress mein dekho.')+'</p>':'')
+}
+function lab(type){
+ const math=type==='fractions'
+ const labels=math?[t('Equal slices','बराबर टुकड़े','Equal slices'),t('Selected','चुने हुए','Selected')]:[t('Speed (m/s)','चाल (मी/से)','Speed (m/s)'),t('Seconds','सेकंड','Seconds')]
+ show(math?t('Fraction lab','भिन्न प्रयोग','Fraction lab'):t('Motion lab','गति प्रयोग','Motion lab'),
+ '<p>'+ (math?t('Can you shade exactly half using six slices?','छह टुकड़ों में ठीक आधा रंगो।','6 slices mein half colour karo.'):t('Can you travel 60 m in 12 seconds?','12 सेकंड में 60 मीटर तय करो।','12 seconds mein 60 m cover karo.'))+'</p><div class="model" id="plot"></div>'+
+ labels.map((l,i)=>'<label>'+l+' <output id="out'+i+'"></output><input type="range" id="range'+i+'" min="'+(i?0:1)+'" max="'+(i?20:12)+'" value="'+(i?2:4)+'"></label>').join('')+
+ '<p id="equation" aria-live="polite"></p>'+btn(math?'lesson1':'lesson2',t('Explain it','समझाओ','Samjhao'))+' '+btn(math?'quiz1':'quiz2',t('Quick check','अभ्यास','Quiz'),'line'))
+ const a=$('range0'),b=$('range1')
+ function redraw(){
+   if(math)b.max=a.value
+   const x=+a.value,y=+b.value
+   $('out0').value=x;$('out1').value=y
+   let drawing=''
+   if(math){
+     for(let j=0;j<x;j++)drawing+='<rect x="'+(12+336*j/x)+'" y="24" width="'+(336/x-2)+'" height="66" rx="4" fill="'+(j<y?'#ffce50':'#fff')+'"/>'
+   }else{
+     drawing='<path d="M12 12V104H348" stroke="#809995"/><path d="M12 104L'+(12+16.8*y)+' '+(104-x*y*.38)+'" stroke="#126c68" stroke-width="4"/><circle cx="'+(12+16.8*y)+'" cy="'+(104-x*y*.38)+'" r="6" fill="#ffce50"/><g stroke="none" fill="#142c40" font-size="11"><text x="17" y="13">m</text><text x="341" y="119">s</text></g>'
+   }
+   $('plot').innerHTML=svg('360 122',drawing)
+   $('equation').textContent=(math?y+' / '+x+' = '+Number((100*y/x).toFixed(2))+'%':x+' m/s × '+y+' s = '+x*y+' m')+((math?x===6&&y===3:y===12&&x===5)?t(' ✓ Target reached!',' ✓ लक्ष्य पूरा!',' ✓ Ho gaya!'):'')
+ }
+ a.oninput=b.oninput=redraw;redraw()
+}
+function buildRecall(text){
+ const used=new Set(),list=[]
+ for(const [n,line] of text.split(/\n|(?<=[.!?।])\s+/u).entries()){
+   const words=line.match(/[\p{L}\p{M}\p{N}]+/gu)||[]
+   if(words.length<3)continue
+   const key=words.sort((a,b)=>b.length-a.length).find(w=>w.length>=3&&!used.has(w.toLowerCase()))
+   if(!key)continue
+   used.add(key.toLowerCase())
+   const prompt=line.replace(new RegExp('(?<![\\p{L}\\p{M}\\p{N}])'+key+'(?![\\p{L}\\p{M}\\p{N}])','giu'),'_____')
+   list.push({prompt,key,line,n:n+1})
+   if(list.length===10)break
+ }
+ return list
+}
+function recall(){
+ const list=buildRecall(notes)
+ if(!list.length)return statusMsg(t('Add a sentence with at least three words.','कम से कम तीन शब्दों का वाक्य लिखो।','Kam se kam 3 words ka sentence likho.'))
+ let pos=0,hits=0
+ function ask(){
+   const item=list[pos]
+   show(t('Recall from notes','नोट्स से अभ्यास','Notes se practice')+' · '+(pos+1)+'/'+list.length,
+   '<p>'+esc(item.prompt)+'</p><form id="recall"><input required autocomplete="off" id="guess" aria-label="Missing word" placeholder="'+t('Missing word','छूटा हुआ शब्द','Missing word')+'"><button class="dark">'+t('Check','जाँचो','Check')+'</button></form><div id="evidence"></div>')
+   $('guess').focus()
+   $('recall').onsubmit=e=>{
+     e.preventDefault()
+     const match=$('guess').value.normalize().trim().toLowerCase()===item.key.normalize().toLowerCase()
+     if(match)hits++
+     $('recall').remove()
+     $('evidence').innerHTML='<strong>'+ (match?t('Correct','सही','Sahi'):t('Answer','उत्तर','Answer'))+' · '+esc(item.key)+'</strong><p>['+item.n+'] '+esc(item.line)+'</p><p>'+hits+' / '+(pos+1)+'</p><button class="dark" id="forward">'+(pos+1<list.length?next():t('Back to notes','नोट्स खोलो','Notes kholo'))+'</button>'
+     $('forward').onclick=()=>{if(++pos<list.length)ask();else studio()}
+   }
+ }
+ ask()
+}
+
 function home(){
 document.documentElement.lang=lang===1?'hi':'en'
 const examples=t('Subjects','विषय','Subjects'),tools=t('Study tools','अभ्यास','Study tools'),teachers=t('For teachers','शिक्षकों के लिए','Teachers ke liye')
@@ -118,9 +194,9 @@ $('main').innerHTML=`
 <h3>${txt(lessons[0][1])}</h3><div id="orbit"></div>
 <input id="slider" step="1" type="range" min="0" max="7" aria-label="${t('Moon position','चाँद की स्थिति','Chaand ki position')}">
 <div class="row spread"><strong id="phase"></strong>${btn('learn',t('Explain it','समझाओ','Samjhao')+' →','gold')}</div></div></section>
-<section id="tools"><div class="row spread"><h2>${t('How do you want to study?','कैसे पढ़ना चाहोगे?','Kaise padhna hai?')}</h2>${btn('progress',t('My progress','मेरी प्रगति','Meri progress')+' ↗','line')}</div>
+<section id="today"></section><section id="tools"><div class="row spread"><h2>${t('How do you want to study?','कैसे पढ़ना चाहोगे?','Kaise padhna hai?')}</h2></div>
 <div class="tiles">${modes.map(([id,name,desc],i)=>btn(id,svg('160 120',art[i])+'<h3>'+txt(name)+' ↗</h3><span>'+txt(desc)+'</span>','tile')).join('')}</div></section>
-<section id="subjects"><small>${examples}</small><h2>${t('Start with a question.','एक सवाल से शुरुआत करो।','Ek sawaal se shuru karo.')}</h2>
+<section class="experiments"><div><small>Learnova Labs</small><h2>${t('Try an experiment.','प्रयोग करके देखो।','Experiment karo.')}</h2></div><div class="row">${btn('fractions',t('Fractions','भिन्न','Fractions')+' ↗','gold')}${btn('motion',t('Motion','गति','Motion')+' ↗')}</div></section><section id="subjects"><small>${examples}</small><h2>${t('Start with a question.','एक सवाल से शुरुआत करो।','Ek sawaal se shuru karo.')}</h2>
 <form id="search" class="row"><input aria-label="Find a lesson" style="flex:1;min-width:170px" id="query" maxlength="220" placeholder="${t('Try “How do plants make food?”','जैसे “पौधे खाना कैसे बनाते हैं?”','Jaise “Speed kaise nikaalein?”')}"><button class="dark">${t('Find lesson','पाठ खोजो','Lesson dhoondo')}</button></form><p id="result" role="status"></p>
 <div class="subjects">${lessons.map((l,i)=>btn('lesson'+i,'<small>0'+(i+1)+' &nbsp; '+txt(l[0])+'</small><strong>'+txt(l[1])+' ↗</strong>','subject')).join('')}</div></section>
 <section class="two"><div><small>${t('Study studio','अध्ययन कक्ष','Study studio')}</small><h2>${t('From your notes to a quiz.','नोट्स से सवाल बनाओ।','Notes se quiz banao.')}</h2><p>${t('Paste a passage or open a text file. Search by keyword, listen to a line, or hide a word to practise recall.','पाठ चिपकाओ या टेक्स्ट फ़ाइल खोलो। शब्द खोजो, पंक्ति सुनो या शब्द छिपाकर याद करो।','Text paste karo ya file kholo. Word dhoondo, line suno ya word chhupa ke practice karo.')}</p>${btn('notes',t('Open notes','नोट्स खोलो','Notes kholo'))}</div>
@@ -133,7 +209,7 @@ $('main').innerHTML=`
 ['Does Nova answer anything?|क्या नोवा हर सवाल हल करता है?|Kya Nova sab solve karta hai?','This edition matches questions to six written lessons. It does not generate answers. Check your textbook when in doubt.|यह संस्करण सवाल को छह लिखे हुए पाठों से मिलाता है। यह नए उत्तर नहीं बनाता। संदेह हो तो किताब देखो।|Is version mein 6 written lessons hain. Naye answers generate nahi hote. Doubt ho toh textbook dekho.']
 ].map(([q,a])=>'<details><summary>'+txt(q)+'</summary><p>'+txt(a)+'</p></details>').join('')}</section>`
 document.querySelector('footer').innerHTML=logo+'<a href="#top">↑ '+t('Back to top','ऊपर जाएँ','Upar jao')+'</a>'
-orbit()
+today();orbit()
 $('slider').oninput=e=>{phase=Number(e.target.value);orbit()}
 $('search').onsubmit=e=>{e.preventDefault();const q=$('query').value.trim().toLowerCase(),i=lessons.findIndex(l=>l[5].test(q));if(i>=0)lesson(i,0);else $('result').textContent=t('No matching lesson yet. Choose an example below.','पाठ नहीं मिला। नीचे से एक चुनो।','Lesson nahi mila. Neeche se choose karo.')}
 }
@@ -145,7 +221,7 @@ if(!box.open)box.showModal()
 box.scrollTop=0
 }
 $('close').onclick=()=>box.close()
-box.onclose=()=>window.speechSynthesis?.cancel()
+box.onclose=()=>{window.speechSynthesis?.cancel();body.replaceChildren();today()}
 const statusMsg=x=>$('status').textContent=x
 const next=()=>t('Next','आगे','Aage')+' →'
 const drawings=[
@@ -162,7 +238,7 @@ if(i===0)$('body').dataset.step=step
 }
 let current,score=0
 function quiz(i,mode){
-let j=mode==='learn'?3:4,q=lessons[i][j]
+let j=mode==='learn'?3:4,q=mode==='review'?followUps[i]:lessons[i][j]
 current={i,mode,q,first:true}
 show(txt(q[0]),'<small>'+txt(lessons[i][0])+(mode==='test'?' · '+(i+1)+'/6':'')+'</small>'+[0,1].map(k=>btn('answer'+k,txt(q[k+1]),'answer')).join('')+'<div id="after"></div>')
 }
@@ -170,8 +246,7 @@ function answer(k){
 const {i,q,mode,first}=current,ok=k===q[3]
 if(first){
 current.first=false
-historyLog.push({i,mode,ok,time:Date.now()})
-save('checks',historyLog)
+addAttempt({i,mode,ok,time:Date.now()})
 if(mode==='test'&&ok)score++
 }
 if(!ok&&mode==='learn'){
@@ -180,14 +255,56 @@ return
 }
 body.querySelectorAll('.answer').forEach(b=>b.disabled=true)
 statusMsg(ok?t('Correct!','बिल्कुल सही!','Sahi!'):t('Answer: ','सही उत्तर: ','Answer: ')+txt(q[q[3]+1]))
-$('after').innerHTML=mode==='test'&&i<5?btn('testnext',next()):btn('progress',t('My progress','मेरी प्रगति','Meri progress')+(mode==='test'?' · '+score+'/6':''))+' '+btn('account',t('Save a summary','सार सहेजो','Summary save karo'),'line')
+$('after').innerHTML=mode==='test'&&i<5?btn('testnext',next()):btn('progress',t('My progress','मेरी प्रगति','Meri progress')+(mode==='test'?' · '+score+'/6':''))+' '+btn('account',t('Save progress','प्रगति सहेजो','Progress save karo'),'line')
+}
+const followUps=[
+ ['Which phase shows the most sunlight from Earth?|धरती से चाँद सबसे ज़्यादा रोशन कब दिखता है?|Chaand sabse bright kab dikhta hai?','Full moon|पूर्णिमा|Purnima','New moon|अमावस्या|Amavasya',0],
+ ['A pizza has 8 equal slices. Which share is half?|पिज़्ज़ा के 8 बराबर टुकड़े हैं। आधा कितना होगा?|8 equal slices mein se half kitne?','2/8','4/8',1],
+ ['A train travels 150 m in 5 s. Its average speed?|ट्रेन 5 सेकंड में 150 मीटर गई। औसत चाल?|Train 5 s mein 150 m gayi. Average speed?','30 m/s','750 m/s',0],
+ ['How many atoms in O₃?|O₃ में कितने परमाणु हैं?|O₃ mein kitne atoms?','1','3',1],
+ ['Which gas do leaves use to make sugar?|पत्तियाँ शर्करा बनाने में कौन सी गैस लेती हैं?|Leaves sugar banane ke liye kya leti hain?','CO₂','O₂',0],
+ ['Which source independently checks a diary?|डायरी की स्वतंत्र जाँच किससे होगी?|Diary ko independently kaise check karein?','Its translation|उसी का अनुवाद|Uska translation','A separate account|अलग गवाह का विवरण|Alag witness ka account',1]
+]
+const limit=36
+function validLog(rows){
+ return Array.isArray(rows)?rows.filter(r=>r&&Number.isInteger(r.i)&&r.i>=0&&r.i<6&&['learn','review','test'].includes(r.mode)&&typeof r.ok==='boolean'&&Number.isSafeInteger(r.time)&&r.time>0&&r.time<=Date.now()+60000).slice(-limit).map(({i,mode,ok,time})=>({i,mode,ok,time})):[]
+}
+function pack(rows){return validLog(rows).map(r=>[r.i,['learn','review','test'].indexOf(r.mode),+r.ok,r.time])}
+function unpack(rows){return validLog(Array.isArray(rows)?rows.filter(r=>Array.isArray(r)&&[0,1,2].includes(r[1])&&[0,1].includes(r[2])).map(([i,m,k,time])=>({i,mode:['learn','review','test'][m],ok:k===1,time})):[])}
+let dirty=false,epoch=0,guestLog=validLog(historyLog),storageOK=true
+historyLog=guestLog
+function switchProfile(key,summary){
+ epoch++;token=key;lastSummary=summary;dirty=false
+ historyLog=key?unpack(summary?.recent):guestLog
+ notes='';deck=[];current=null;score=0;idx=0
+ window.speechSynthesis?.cancel()
+}
+function addAttempt(record){
+ historyLog=validLog([...historyLog,record])
+ if(token)dirty=true
+ else{guestLog=historyLog;storageOK=save('checks',guestLog)}
+}
+function reviewState(i,now=Date.now()){
+ const rows=historyLog.filter(r=>r.i===i&&r.mode!=='test')
+ const last=rows.at(-1)
+ if(!last)return 'new'
+ if(last.mode==='review')return last.ok?'recalled':'revisit'
+ const due=last.time+86400000
+ return now>=due?'due':due
 }
 function progress(){
-const count=historyLog.length
-show(t('First attempts','पहली कोशिश','Pehli koshish'),'<p>'+historyLog.filter(x=>x.ok).length+' / '+count+' '+t('correct across all attempts in this browser','इस ब्राउज़र की सभी कोशिशों में सही','is browser mein sahi')+'</p>'+lessons.map((l,i)=>{
-const items=historyLog.filter(x=>x.i===i),base=items.find(x=>x.mode==='learn'),review=items.find(x=>x.mode==='review')
-const due=base&&base.time+86400000
-return '<div class="row spread"><strong>'+txt(l[0])+'</strong>'+(review?(review.ok?'✓ '+t('Recalled','याद रहा','Yaad raha'):btn('lesson'+i,t('Revisit','दोहराओ','Phir padho'),'line')):!base?btn('lesson'+i,t('Learn','सीखो','Seekho'),'line'):Date.now()>=due?btn('review'+i,t('Review','जाँचो','Review')):new Date(due).toLocaleString(lang===1?'hi-IN':'en-IN'))+'</div>'}).join('')+'<p>'+t('Dates show the next check. Practice tests use the same question bank.','तारीख अगली जाँच की है। अभ्यास परीक्षा में वही सवाल आ सकते हैं।','Date next check ki hai. Practice test mein same questions aa sakte hain.')+'</p>'+btn('clear',t('Clear local results','नतीजे मिटाओ','Local results hatao'),'line'))
+const scope=token?t('Account','खाता','Account'):t('Guest · this browser','अतिथि · यह ब्राउज़र','Guest · yeh browser')
+const labels=[t('Guided','मदद के साथ','Guided'),t('Test','परीक्षा','Test'),t('After 24h','24 घंटे बाद','24 ghante baad')]
+const metrics=['learn','test','review'].map((m,j)=>{
+ const rows=historyLog.filter(x=>x.mode===m)
+ return '<div style="padding:12px;background:#e1efe9;border-radius:12px;flex:1"><small>'+labels[j]+'</small><h3>'+(rows.length?rows.filter(x=>x.ok).length+' / '+rows.length:'—')+'</h3></div>'
+}).join('')
+show(t('Your progress','तुम्हारी प्रगति','Tumhari progress'),'<small>'+scope+'</small><p>'+t('First answers · last 36 questions','पहले जवाब · पिछले 36 सवाल','First answers · pichhle 36 sawaal')+'</p><div class="row">'+metrics+'</div><p>'+t('Your next steps','अब क्या करें','Ab kya karein')+'</p>'+lessons.map((l,i)=>{
+ const s=reviewState(i)
+ const action=s==='new'?btn('lesson'+i,t('Learn','सीखो','Seekho'),'line'):s==='due'?btn('review'+i,t('Review','जाँचो','Review'),'gold'):s==='recalled'?'✓ '+t('Recalled','याद रहा','Yaad raha'):s==='revisit'?btn('lesson'+i,t('Revisit','दोहराओ','Phir padho'),'line'):new Date(s).toLocaleString(lang===1?'hi-IN':'en-IN')
+ return '<div class="row spread" style="border-bottom:1px solid #ddd;padding:8px 0;min-height:54px"><strong>'+txt(l[0])+'</strong>'+action+'</div>'
+}).join('')+'<p>'+t('A new question unlocks 24 hours after your latest guided check. Dates use this device’s clock.','अंतिम निर्देशित अभ्यास के 24 घंटे बाद नया प्रश्न खुलेगा। समय इस डिवाइस का है।','Latest guided check ke 24 ghante baad naya sawaal khulega. Time device ka hai.')+'</p>'+ (token?btn('account',dirty?t('Save changes','बदलाव सहेजो','Save karo'):t('Account','खाता','Account')):btn('clear',t('Clear guest results','अतिथि के नतीजे मिटाओ','Guest results hatao'),'line')))
+if(!storageOK&&!token)statusMsg(t('Device storage unavailable. Results may disappear on reload.','स्टोरेज उपलब्ध नहीं। नतीजे मिट सकते हैं।','Storage nahi hai. Results reload par ja sakte hain.'))
 }
 function card(flip=false){
 const c=deck[idx]
@@ -195,9 +312,9 @@ show(t('Flashcards','अभ्यास कार्ड','Flashcards')+' · '+(i
 body.dataset.flip=flip
 }
 function studio(){
-show(t('Study notes','मेरे नोट्स','Study notes'),'<textarea id="notes" maxlength="40000" aria-label="Notes" placeholder="'+t('Paste notes or import a .txt file','नोट्स डालो या .txt फ़ाइल खोलो','Notes paste karo ya .txt kholo')+'">'+esc(notes)+'</textarea><input type="file" id="file" accept=".txt,text/plain"><input id="word" aria-label="Keyword" placeholder="'+t('Find a word in your notes','शब्द खोजो','Word dhoondo')+'"><div class="row">'+btn('find',t('Find line','पंक्ति खोजो','Line khojo'))+btn('make',t('Make cards','कार्ड बनाओ','Cards banao'),'line')+'</div><p id="read"></p><div id="speak"></div>')
+show(t('Study notes','मेरे नोट्स','Study notes'),'<textarea id="notes" maxlength="40000" aria-label="Notes" placeholder="'+t('Paste notes or import a .txt file','नोट्स डालो या .txt फ़ाइल खोलो','Notes paste karo ya .txt kholo')+'">'+esc(notes)+'</textarea><input type="file" id="file" accept=".txt,text/plain"><input id="word" aria-label="Keyword" placeholder="'+t('Find a word in your notes','शब्द खोजो','Word dhoondo')+'"><div class="row">'+btn('find',t('Find line','पंक्ति खोजो','Line khojo'))+btn('make',t('Make cards','कार्ड बनाओ','Cards banao'),'line')+btn('recall',t('Test me','मेरी परीक्षा लो','Test lo'),'gold')+'</div><p id="read"></p><div id="speak"></div>')
 $('notes').oninput=e=>notes=e.target.value
-$('file').onchange=async e=>{let f=e.target.files[0];if(!f)return;if(!/\.txt$/i.test(f.name)||f.size>40000)return statusMsg('TXT · max 40 KB');$('notes').value=notes=await f.text()}
+$('file').onchange=async e=>{let f=e.target.files[0];if(!f)return;if(!/\.txt$/i.test(f.name)||f.size>40000)return statusMsg('TXT · max 40 KB');const field=$('notes'),content=await f.text();if(field.isConnected&&box.open)field.value=notes=content}
 }
 function lines(make){
 const word=$('word').value.trim().toLowerCase()
@@ -227,7 +344,7 @@ let lastSummary
 function account(){
 const title=t('Your account','अपना खाता','Apna account')
 if(token){
-show(title,'<p>'+t('Save only the number of correct answers and attempts to your Supabase profile. This replaces your previous summary. Local history is shared on this browser.','सिर्फ सही जवाब और कोशिशों की संख्या प्रोफ़ाइल में जाएगी। पुराना सार बदल जाएगा। इस ब्राउज़र का इतिहास साझा है।','Sirf correct aur total count profile mein save honge. Purani summary replace hogi. Browser history shared hai.')+'</p><p>'+t('Last saved','पिछला सार','Last saved')+' · '+(lastSummary?Number(lastSummary.ok)+' / '+Number(lastSummary.total):'—')+'</p>'+btn('sync',t('Save summary','सार सहेजो','Save summary'))+btn('logout',t('Sign out','बाहर जाएँ','Sign out'),'line'))
+show(title,'<p>'+t('Save up to 36 recent answers as subject numbers, activity types, correctness and timestamps. Saving replaces the previous cloud copy. Guest results stay separate. Save before refreshing.','विषय संख्या, अभ्यास प्रकार, सही या गलत और समय सहित 36 नतीजे सहेजें। पुराने क्लाउड नतीजे बदलेंगे। अतिथि के नतीजे अलग हैं। रीफ़्रेश से पहले सहेजें।','36 results tak topic, activity, correct ya wrong aur time ke saath save honge. Purani cloud copy replace hogi. Guest alag hai. Refresh se pehle save karo.')+'</p><p>'+t('Last saved','पिछला सार','Last saved')+' · '+(lastSummary?Number(lastSummary.ok)+' / '+Number(lastSummary.total):'—')+'</p>'+btn('sync',t('Save progress','प्रगति सहेजें','Save progress'))+btn('logout',t('Sign out','बाहर जाएँ','Sign out'),'line'))
 }else show(title,'<p>'+t('Optional. Learn for free without an account.','बिना खाते के भी मुफ़्त सीख सकते हो।','Account optional hai. Free padh sakte ho.')+'</p><form id="auth"><input id="email" type="email" autocomplete="email" required aria-label="Email" placeholder="Email"><input id="password" type="password" minlength="8" autocomplete="current-password" required placeholder="'+t('Password · 8+ characters','पासवर्ड · कम से कम 8 अक्षर','Password · 8+ characters')+'" aria-label="Password"><div class="row"><button class="dark">'+t('Sign in','लॉग इन','Sign in')+'</button><button value="new" class="line">'+t('Create free account','मुफ़्त खाता बनाओ','Free account banao')+'</button></div></form>')
 }
 const failure=()=>statusMsg(t('Could not connect or sign in. Check your email confirmation and connection. Lessons still work.','लॉग इन नहीं हुआ। इंटरनेट और ईमेल की पुष्टि जाँचो। पाठ फिर भी चलेंगे।','Login nahi hua. Email confirmation aur internet check karo. Lessons abhi bhi chalenge.'))
@@ -238,7 +355,8 @@ let f=e.target;f.querySelectorAll('button').forEach(b=>b.disabled=true)
 try{
 const result=await auth(e.submitter?.value==='new'?'signup':'token?grant_type=password',{email:$('email').value.trim(),password:$('password').value})
 if(!result.access_token)return statusMsg(t('Check your email to confirm your account.','पुष्टि के लिए ईमेल देखो।','Confirmation email check karo.'))
-token=result.access_token;lastSummary=result.user.user_metadata?.learnova;home();account()
+if(!f.isConnected||!box.open)return
+switchProfile(result.access_token,result.user.user_metadata?.learnova);home();account()
 }catch{failure()}finally{f.querySelectorAll('button').forEach(b=>b.disabled=false)}
 })
 document.addEventListener('click',async e=>{
@@ -248,12 +366,14 @@ if(a==='learn'||a.startsWith('lesson'))lesson(a==='learn'?0:n,0)
 if(a.startsWith('step'))lesson(n,1)
 if(a==='move'){phase=(phase+1)%8;orbit();lesson(0,+body.dataset.step)}
 if(a.startsWith('quiz'))quiz(n,'learn')
-if(a.startsWith('review'))quiz(n,'review')
+if(a.startsWith('review')&&reviewState(n)==='due')quiz(n,'review')
 if(a==='test'){score=0;quiz(0,'test')}
 if(a==='testnext')quiz(current.i+1,'test')
 if(a.startsWith('answer'))answer(n)
 if(a==='progress')progress()
-if(a==='clear'&&confirm(t('Clear all results on this browser?','इस ब्राउज़र के नतीजे मिटाएँ?','Browser ke results hata dein?'))){historyLog=[];save('checks',[]);progress()}
+if(a==='clear'&&confirm(t('Clear all results on this browser?','इस ब्राउज़र के नतीजे मिटाएँ?','Browser ke results hata dein?'))){if(!token){guestLog=historyLog=[];storageOK=save('checks',[]);progress()}}
+if(a==='fractions'||a==='motion')lab(a)
+if(a==='recall')recall()
 if(a==='notes')studio()
 if(a==='find'||a==='make')lines(a==='make')
 if(a==='cards'){idx=0;deck=lessons.map(l=>[txt(l[1]),txt(l[2][1])]);card()}
@@ -266,10 +386,19 @@ speechSynthesis.cancel();const u=new SpeechSynthesisUtterance($('read').textCont
 if(a==='worksheet')show(t('Class worksheet','अभ्यास पत्र','Class worksheet'),lessons.map((l,i)=>'<p>'+(i+1)+'. '+txt(l[1])+'</p><hr>').join('')+btn('print',t('Print','छापें','Print')))
 if(a==='print')window.print()
 if(a==='account')account()
-if(a==='logout'){const request=auth('logout',{});token='';lastSummary=null;home();box.close();request.catch(()=>{})}
-if(a==='sync'){
+if(a==='logout'){if(dirty&&!confirm(t('Discard unsaved progress?','बिना सहेजे बाहर जाएँ?','Unsaved progress hata dein?')))return;const request=auth('logout',{});switchProfile('',null);home();box.close();request.catch(()=>{})}
+if(a==='sync'&&token){
 b.disabled=true
-try{let s={total:historyLog.length,ok:historyLog.filter(x=>x.ok).length};const result=await auth('user',{data:{learnova:s}});lastSummary=result.user_metadata.learnova;account();statusMsg(t('Saved','सहेजा गया','Saved'))}catch{failure()}finally{b.disabled=false}}
+const id=epoch,rows=pack(historyLog)
+try{
+const s={total:rows.length,ok:rows.filter(r=>r[2]).length,recent:rows}
+const result=await auth('user',{data:{learnova:s}})
+if(id!==epoch)return
+lastSummary=result.user_metadata.learnova
+dirty=JSON.stringify(pack(historyLog))!==JSON.stringify(rows)
+if(b.isConnected&&box.open){account();statusMsg(t('Saved','सहेजा गया','Saved'))}
+}catch{if(id===epoch)failure()}finally{b.disabled=false}}
 })
+window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=true}})
 home()
 </script></body></html>
